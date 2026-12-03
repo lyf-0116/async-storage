@@ -1,13 +1,16 @@
-import type { DBSchema, IDBPDatabase } from "idb";
+import type { DBSchema, IDBPDatabase, IDBPObjectStore } from "idb";
 import { openDB } from "idb";
 import { AsyncStorageError } from "../AsyncStorageError";
+import type { StorageEntry } from "./types";
+import { toStorageEntry } from "./types";
 
 const WebStorageTableName = "entries" as const;
+const WebStorageVersion = 2 as const;
 
 export interface AsyncStorageWeb extends DBSchema {
   [WebStorageTableName]: {
     key: string;
-    value: string | null;
+    value: StorageEntry;
   };
 }
 
@@ -24,10 +27,18 @@ class IndexedDBConnectionRegistry {
     if (this.registry.has(dbName)) {
       return this.registry.get(dbName)!;
     }
-    const db = openDB<AsyncStorageWeb>(dbName, 1, {
-      upgrade: (db) => {
+    const db = openDB<AsyncStorageWeb>(dbName, WebStorageVersion, {
+      upgrade: (db, oldVersion, _newVersion, transaction) => {
         if (!db.objectStoreNames.contains(WebStorageTableName)) {
           db.createObjectStore(WebStorageTableName);
+        }
+
+        // v1 stored plain strings. Wrap every legacy payload into a
+        // non-expiring entry so existing data survives the schema change.
+        if (oldVersion < WebStorageVersion) {
+          void migrateLegacyEntries(
+            transaction.objectStore(WebStorageTableName)
+          );
         }
       },
       blocked: (
@@ -65,3 +76,23 @@ class IndexedDBConnectionRegistry {
 }
 
 export default new IndexedDBConnectionRegistry();
+
+/**
+ * Rewrites every v1 plain-string payload as a non-expiring entry. The cursor
+ * is awaited inside the upgrade transaction, so the migration completes before
+ * the database becomes available.
+ */
+async function migrateLegacyEntries(
+  store: IDBPObjectStore<
+    AsyncStorageWeb,
+    (typeof WebStorageTableName)[],
+    typeof WebStorageTableName,
+    "versionchange"
+  >
+): Promise<void> {
+  let cursor = await store.openCursor();
+  while (cursor) {
+    cursor.update(toStorageEntry(cursor.value));
+    cursor = await cursor.continue();
+  }
+}

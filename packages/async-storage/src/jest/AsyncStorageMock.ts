@@ -1,4 +1,4 @@
-import type { AsyncStorage } from "@react-native-async-storage/async-storage";
+import type { AsyncStorage, SetItemOptions } from "../AsyncStorage";
 
 class AsyncStorageMemoryImpl implements AsyncStorage {
   private store = new Map<string, string>();
@@ -7,7 +7,11 @@ class AsyncStorageMemoryImpl implements AsyncStorage {
     return this.store.get(key) ?? null;
   };
 
-  setItem = async (key: string, value: string): Promise<void> => {
+  setItem = async (
+    key: string,
+    value: string,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     this.store.set(key, value);
   };
 
@@ -22,7 +26,10 @@ class AsyncStorageMemoryImpl implements AsyncStorage {
     }, {});
   };
 
-  setMany = async (entries: Record<string, string>): Promise<void> => {
+  setMany = async (
+    entries: Record<string, string>,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     for (const [key, value] of Object.entries(entries)) {
       this.store.set(key, value);
     }

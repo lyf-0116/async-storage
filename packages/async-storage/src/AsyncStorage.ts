@@ -1,6 +1,18 @@
 /**
  * Asynchronous key-value storage interface compatible with the Web Storage API.
  */
+export interface SetItemOptions {
+  /**
+   * Time-to-live in milliseconds. The entry becomes unreadable once this
+   * duration elapses after it was written, after which it is treated as
+   * missing and removed from storage. When omitted, the entry never expires.
+   *
+   * Supported by the web (IndexedDB) implementation. Native and legacy
+   * implementations accept the option but keep the entry indefinitely.
+   */
+  expiresIn?: number;
+}
+
 export interface AsyncStorage {
   /**
    * Retrieves a single item from storage.
@@ -15,10 +27,11 @@ export interface AsyncStorage {
    * Stores or updates an item in storage.
    * @param key - The key under which the value will be stored.
    * @param value - The string value to store.
+   * @param options - Optional write settings, such as an expiration time.
    * @returns A Promise that resolves once the value has been written.
    * @throws {@link AsyncStorageError} if writing fails.
    */
-  setItem(key: string, value: string): Promise<void>;
+  setItem(key: string, value: string, options?: SetItemOptions): Promise<void>;
 
   /**
    * Removes an item from storage.
@@ -40,10 +53,15 @@ export interface AsyncStorage {
   /**
    * Stores multiple items in storage.
    * @param entries - An object containing key-value pairs to store.
+   * @param options - Optional write settings, such as an expiration time
+   *                  applied to every entry.
    * @returns A Promise that resolves once all items have been written.
    * @throws {@link AsyncStorageError} if writing fails.
    */
-  setMany(entries: Record<string, string>): Promise<void>;
+  setMany(
+    entries: Record<string, string>,
+    options?: SetItemOptions
+  ): Promise<void>;
 
   /**
    * Removes multiple items from storage.

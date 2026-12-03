@@ -1,4 +1,4 @@
-import type { AsyncStorage } from "./AsyncStorage";
+import type { AsyncStorage, SetItemOptions } from "./AsyncStorage";
 import { AsyncStorageError } from "./AsyncStorageError";
 import { TurboModuleRegistry, type TurboModule } from "react-native";
 
@@ -61,7 +61,11 @@ class LegacyAsyncStorageImpl implements AsyncStorage {
     }
   };
 
-  setItem = async (key: string, value: string): Promise<void> => {
+  setItem = async (
+    key: string,
+    value: string,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     try {
       await new Promise<void>((resolve, reject) => {
         this.db.multiSet([[key, value]], (errors) => {
@@ -114,7 +118,10 @@ class LegacyAsyncStorageImpl implements AsyncStorage {
     }
   };
 
-  setMany = async (entries: Record<string, string>): Promise<void> => {
+  setMany = async (
+    entries: Record<string, string>,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     try {
       await new Promise<void>((resolve, reject) => {
         this.db.multiSet(Object.entries(entries), (errors) => {

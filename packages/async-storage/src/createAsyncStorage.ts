@@ -1,6 +1,7 @@
-import type { AsyncStorage } from "./AsyncStorage";
+import type { AsyncStorage, SetItemOptions } from "./AsyncStorage";
 import { AsyncStorageError } from "./AsyncStorageError";
 import IndexedDBStorage from "./web-module/IndexedDBStorage";
+import { resolveExpiresAt } from "./web-module/types";
 
 /**
  * Creates a new AsyncStorage instance bound to a given database name.
@@ -31,9 +32,15 @@ class AsyncStorageWebImpl implements AsyncStorage {
     }
   };
 
-  setItem = async (key: string, value: string): Promise<void> => {
+  setItem = async (
+    key: string,
+    value: string,
+    options?: SetItemOptions
+  ): Promise<void> => {
     try {
-      await this.db.setValues([{ key, value }]);
+      await this.db.setValues([
+        { key, value, expiresAt: resolveExpiresAt(options) },
+      ]);
     } catch (e) {
       throw this.createError(e);
     }
@@ -53,17 +60,25 @@ class AsyncStorageWebImpl implements AsyncStorage {
         entries.reduce<Record<string, string | null>>((values, current) => {
           values[current.key] = current.value;
           return values;
-        }, {})
+        }, prefillKeys(keys))
       );
     } catch (e) {
       throw this.createError(e);
     }
   };
 
-  setMany = async (entries: Record<string, string>): Promise<void> => {
+  setMany = async (
+    entries: Record<string, string>,
+    options?: SetItemOptions
+  ): Promise<void> => {
     try {
+      const expiresAt = resolveExpiresAt(options);
       await this.db.setValues(
-        Object.entries(entries).map(([key, value]) => ({ key, value }))
+        Object.entries(entries).map(([key, value]) => ({
+          key,
+          value,
+          expiresAt,
+        }))
       );
     } catch (e) {
       throw this.createError(e);
@@ -106,6 +121,17 @@ class AsyncStorageWebImpl implements AsyncStorage {
 }
 
 /**
+ * Seeds the result with every requested key mapped to `null`, so expired or
+ * missing keys keep a stable placeholder instead of disappearing.
+ */
+function prefillKeys(keys: string[]): Record<string, string | null> {
+  return keys.reduce<Record<string, string | null>>((values, key) => {
+    values[key] = null;
+    return values;
+  }, {});
+}
+
+/**
  * Returns a singleton instance of the legacy (v2) web AsyncStorage implementation.
  *
  * ⚠️ Usage is discouraged. This is provided only as a migration path to v3.
@@ -130,7 +156,11 @@ class LegacyAsyncStorageWebImpl implements AsyncStorage {
     return this.storage.getItem(key) ?? null;
   };
 
-  setItem = async (key: string, value: string): Promise<void> => {
+  setItem = async (
+    key: string,
+    value: string,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     this.storage.setItem(key, value);
   };
 
@@ -145,7 +175,10 @@ class LegacyAsyncStorageWebImpl implements AsyncStorage {
     }, {});
   };
 
-  setMany = async (entries: Record<string, string>): Promise<void> => {
+  setMany = async (
+    entries: Record<string, string>,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     Object.entries(entries).forEach(([key, value]) => {
       this.storage.setItem(key, value);
     });

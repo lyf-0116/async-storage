@@ -104,6 +104,33 @@ const keys = await userStorage.getAllKeys();
 console.log(keys); // ["email", "age"]
 ```
 
+### Expiring entries
+
+Entries can be given a time-to-live with the `expiresIn` option, expressed in milliseconds. Once the
+time elapses, the entry is treated as if it was never stored: `getItem` and `getMany` return `null` for
+it, and it is omitted from `getAllKeys`. The stale record is also removed from storage on the next read.
+
+```typescript
+// Expires one minute from now.
+await userStorage.setItem("session", token, { expiresIn: 60_000 });
+
+// The same option applies to every entry written by `setMany`.
+await userStorage.setMany(
+  { feed: "[]", profile: "{}" },
+  { expiresIn: 5 * 60_000 }
+);
+```
+
+Reads give a consistent answer for expired entries:
+
+- `getItem` resolves to `null`.
+- `getMany` keeps the requested key in the returned object, mapped to `null`.
+- `getAllKeys` does not include the key.
+
+When `expiresIn` is omitted, the entry is stored indefinitely as before. Expiration is supported by the
+web (IndexedDB) implementation; native and legacy implementations accept the option but do not expire
+entries.
+
 ### Clearing storage
 
 To remove all data from a storage instance, use `clear`:

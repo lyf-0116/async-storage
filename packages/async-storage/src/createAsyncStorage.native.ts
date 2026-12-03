@@ -1,4 +1,4 @@
-import type { AsyncStorage } from "./AsyncStorage";
+import type { AsyncStorage, SetItemOptions } from "./AsyncStorage";
 import NativeAsyncStorage, {
   type Spec as NativeAsyncStorageSpec,
 } from "./native-module/NativeAsyncStorage";
@@ -54,7 +54,11 @@ class AsyncStorageImpl implements AsyncStorage {
     }
   };
 
-  setItem = async (key: string, value: string): Promise<void> => {
+  setItem = async (
+    key: string,
+    value: string,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     try {
       await this.db.setValues(this.dbName, [{ key, value }]);
     } catch (e) {
@@ -83,7 +87,10 @@ class AsyncStorageImpl implements AsyncStorage {
     }
   };
 
-  setMany = async (entries: Record<string, string>): Promise<void> => {
+  setMany = async (
+    entries: Record<string, string>,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     try {
       await this.db.setValues(
         this.dbName,
@@ -158,7 +165,11 @@ class LegacyAsyncStorageImpl implements AsyncStorage {
     }
   };
 
-  setItem = async (key: string, value: string): Promise<void> => {
+  setItem = async (
+    key: string,
+    value: string,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     try {
       await this.db.legacy_multiSet([[key, value]]);
     } catch (e) {
@@ -187,7 +198,10 @@ class LegacyAsyncStorageImpl implements AsyncStorage {
     }
   };
 
-  setMany = async (entries: Record<string, string>): Promise<void> => {
+  setMany = async (
+    entries: Record<string, string>,
+    _options?: SetItemOptions
+  ): Promise<void> => {
     try {
       await this.db.legacy_multiSet(Object.entries(entries));
     } catch (e) {
