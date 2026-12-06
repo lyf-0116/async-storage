@@ -72,10 +72,21 @@ private fun <T> CoroutineScope.lunchWithRejection(promise: Promise, block: suspe
             if (e is StorageException) {
                 userInfo =
                     Arguments.createMap().also {
-                        if (e is StorageException.SqliteException) {
-                            it.putString("type", "SqliteException")
-                        } else {
-                            it.putString("type", "OtherException")
+                        when (e) {
+                            is StorageException.SqliteException ->
+                                it.putString("type", "SqliteException")
+                            is StorageException.WriteDroppedException ->
+                                it.putString("type", "WriteDroppedException")
+                            is StorageException.PartialWriteException -> {
+                                it.putString("type", "PartialWriteException")
+                                it.putArray(
+                                    "persistedKeys",
+                                    Arguments.createArray().apply {
+                                        e.persistedKeys.forEach(::pushString)
+                                    },
+                                )
+                            }
+                            else -> it.putString("type", "OtherException")
                         }
                     }
             }

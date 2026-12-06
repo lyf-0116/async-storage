@@ -22,11 +22,14 @@ actual fun SharedStorage(context: PlatformContext, databaseName: String): Shared
 }
 
 internal actual fun sharedStorageInMemory(context: PlatformContext): SharedStorage {
-    val db =
-        Room.inMemoryDatabaseBuilder<StorageDatabase>()
-            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            .setDriver(BundledSQLiteDriver())
-            .build()
-
-    return SharedStorageImpl(database = db, DatabaseFiles.ofInMemory())
+    return SharedStorageImpl(
+        database = inMemoryStorageDatabase(),
+        files = DatabaseFiles.ofInMemory(),
+    )
 }
+
+internal fun inMemoryStorageDatabase(): StorageDatabase =
+    Room.inMemoryDatabaseBuilder<StorageDatabase>()
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        .setDriver(BundledSQLiteDriver())
+        .build()

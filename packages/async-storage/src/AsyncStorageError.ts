@@ -23,6 +23,18 @@ enum AsyncStorageErrorType {
   OtherStorageError = "OtherStorageError",
 
   /**
+   * Write was dropped before touching the database, because a `clear` that was
+   * enqueued ahead of it completed first. None of the entries were written.
+   */
+  WriteDroppedError = "WriteDroppedError",
+
+  /**
+   * Batch write failed partway through. `persistedKeys` on the error lists the
+   * keys that actually landed in storage, read back before the error was thrown.
+   */
+  PartialWriteError = "PartialWriteError",
+
+  /**
    * Catch-all case, where we can't really tell what went wrong
    */
   UnknownError = "UnknownError",
@@ -31,7 +43,8 @@ enum AsyncStorageErrorType {
 export class AsyncStorageError extends Error {
   private constructor(
     public errorMessage: string,
-    public type: AsyncStorageErrorType
+    public type: AsyncStorageErrorType,
+    public persistedKeys?: string[]
   ) {
     super(errorMessage);
     this.name = this.constructor.name;
@@ -57,13 +70,19 @@ export class AsyncStorageError extends Error {
       case "SqliteException":
         errorType = AsyncStorageErrorType.SqliteStorageError;
         break;
+      case "WriteDroppedException":
+        errorType = AsyncStorageErrorType.WriteDroppedError;
+        break;
+      case "PartialWriteException":
+        errorType = AsyncStorageErrorType.PartialWriteError;
+        break;
       case "OtherException":
       case "LegacyStorageException":
         errorType = AsyncStorageErrorType.OtherStorageError;
         break;
     }
 
-    return new AsyncStorageError(error.message, errorType);
+    return new AsyncStorageError(error.message, errorType, error.persistedKeys);
   }
 
   static jsError(
@@ -112,6 +131,22 @@ function getNativeError(e: unknown): AsyncStorageNativeError | null {
         message: e.message,
       };
     }
+    case "WriteDroppedException": {
+      return {
+        type: "WriteDroppedException",
+        message: e.message,
+      };
+    }
+    case "PartialWriteException": {
+      const persistedKeys = e.userInfo?.["persistedKeys"];
+      return {
+        type: "PartialWriteException",
+        message: e.message,
+        persistedKeys: Array.isArray(persistedKeys)
+          ? persistedKeys.map(String)
+          : [],
+      };
+    }
   }
 
   return null;
@@ -119,7 +154,13 @@ function getNativeError(e: unknown): AsyncStorageNativeError | null {
 
 type AsyncStorageNativeError = {
   message: string;
-  type: "SqliteException" | "OtherException" | "LegacyStorageException";
+  type:
+    | "SqliteException"
+    | "OtherException"
+    | "LegacyStorageException"
+    | "WriteDroppedException"
+    | "PartialWriteException";
+  persistedKeys?: string[];
 };
 
 type PotentialNativeError = {

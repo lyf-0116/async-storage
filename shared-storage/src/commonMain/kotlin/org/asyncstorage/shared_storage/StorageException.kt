@@ -12,6 +12,24 @@ sealed class StorageException(message: String, cause: Throwable?) : Exception(me
     class SqliteException(message: String, cause: Throwable?) : StorageException(message, cause)
 
     class OtherException(message: String, cause: Throwable?) : StorageException(message, cause)
+
+    /**
+     * Write operation was enqueued behind a [SharedStorage.clear] barrier and was dropped without
+     * touching the database. None of the requested entries were written.
+     */
+    class WriteDroppedException(message: String, cause: Throwable?) :
+        StorageException(message, cause)
+
+    /**
+     * Batch write failed partway through. [persistedKeys] holds the keys that were found in the
+     * database when the failure was handled, read back while the write queue was still held, so no
+     * [SharedStorage.clear] could interleave and empty the database in between.
+     */
+    class PartialWriteException(
+        message: String,
+        cause: Throwable?,
+        val persistedKeys: List<String>,
+    ) : StorageException(message, cause)
 }
 
 internal suspend fun <T> catchStorageException(log: Logger, block: suspend () -> T): T {
@@ -29,7 +47,11 @@ internal fun <T> Flow<T>.catchStorageException(log: Logger): Flow<T> = catch {
     throw it.asStorageException(log)
 }
 
-private fun Throwable.asStorageException(log: Logger): StorageException {
+internal fun Throwable.asStorageException(log: Logger): StorageException {
+    if (this is StorageException) {
+        return this
+    }
+
     if (this is SQLiteException) {
         return StorageException.SqliteException(
                 message ?: "Unexcepted Sqlite exception: ${this::class.qualifiedName}",

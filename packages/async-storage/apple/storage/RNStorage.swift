@@ -111,6 +111,12 @@
             if exception is StorageException.SqliteException {
                 return NSError(domain: "SqliteException", code: 0, userInfo: [NSLocalizedDescriptionKey: exception.message ?? exception.description(), "type": "SqliteException"])
 
+            } else if exception is StorageException.WriteDroppedException {
+                return NSError(domain: "WriteDroppedException", code: 0, userInfo: [NSLocalizedDescriptionKey: exception.message ?? exception.description(), "type": "WriteDroppedException"])
+
+            } else if let partialWrite = exception as? StorageException.PartialWriteException {
+                return NSError(domain: "PartialWriteException", code: 0, userInfo: [NSLocalizedDescriptionKey: partialWrite.message ?? partialWrite.description(), "type": "PartialWriteException", "persistedKeys": partialWrite.persistedKeys])
+
             } else if exception is StorageException.OtherException {
                 return NSError(domain: "OtherException", code: 0, userInfo: [NSLocalizedDescriptionKey: exception.message ?? exception.description(), "type": "OtherException"])
             }

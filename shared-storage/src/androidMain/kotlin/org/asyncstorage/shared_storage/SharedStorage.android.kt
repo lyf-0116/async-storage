@@ -35,13 +35,13 @@ actual fun SharedStorage(context: PlatformContext, databaseName: String): Shared
 }
 
 internal actual fun sharedStorageInMemory(context: PlatformContext): SharedStorage {
-    val db =
-        Room.inMemoryDatabaseBuilder<StorageDatabase>(context)
-            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-            .build()
-
-    return SharedStorageImpl(db, DatabaseFiles.ofInMemory())
+    return SharedStorageImpl(inMemoryStorageDatabase(context), DatabaseFiles.ofInMemory())
 }
+
+internal fun inMemoryStorageDatabase(context: PlatformContext): StorageDatabase =
+    Room.inMemoryDatabaseBuilder<StorageDatabase>(context)
+        .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+        .build()
 
 // as per https://blog.p-y.wtf/parallelism-with-android-sqlite
 private fun getWALConnectionPoolSize(): Int =

@@ -6,14 +6,23 @@ import kotlin.random.nextInt
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.asyncstorage.shared_storage.Entry
 import org.asyncstorage.shared_storage.SharedStorage
+import org.asyncstorage.shared_storage.StorageException
+import org.asyncstorage.shared_storage.database.StorageDao
+import org.asyncstorage.shared_storage.database.StorageEntry
 
 /**
  * todo: testing scenarios:
@@ -227,5 +236,107 @@ class SharedStorageTest : TestRunner() {
         assertEquals("value1", entries[0].value)
         assertEquals("new value", entries[1].value)
         assertEquals("value3", entries[2].value)
+    }
+
+    @Test
+    fun `reports persisted keys when batch write fails midway`() = runTest {
+        val failingStorage = utils.getStorage { dao -> PartiallyFailingDao(dao, persistEntries = 2) }
+        val entries = (1..5).map { Entry("key$it", "value$it") }
+
+        val error =
+            assertFailsWith<StorageException.PartialWriteException> {
+                failingStorage.setValues(entries)
+            }
+
+        // keys read back while the write queue was still held
+        assertContentEquals(listOf("key1", "key2"), error.persistedKeys.sorted())
+        assertContentEquals(listOf("key1", "key2"), failingStorage.getKeys().sorted())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `clear drops writes that were enqueued behind it`() = runTest {
+        lateinit var gatedDao: GatedClearDao
+        val gatedStorage = utils.getStorage { dao -> GatedClearDao(dao).also { gatedDao = it } }
+
+        val clearJob = async { gatedStorage.clear() }
+        gatedDao.clearStarted.await() // clear now holds the write queue
+
+        val writeResult =
+            async { runCatching { gatedStorage.setValues(listOf(Entry("key1", "value1"))) } }
+        val removeResult = async { runCatching { gatedStorage.removeValues(listOf("key1")) } }
+        runCurrent() // let both writes enqueue behind the clear
+
+        gatedDao.resumeClear.complete(Unit)
+        clearJob.await()
+
+        assertIs<StorageException.WriteDroppedException>(writeResult.await().exceptionOrNull())
+        assertIs<StorageException.WriteDroppedException>(removeResult.await().exceptionOrNull())
+        assertEquals(0, gatedStorage.getKeys().size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `clear waits for in-flight write then removes its keys`() = runTest {
+        lateinit var gatedDao: GatedSetDao
+        val gatedStorage = utils.getStorage { dao -> GatedSetDao(dao).also { gatedDao = it } }
+
+        val writeJob = async { gatedStorage.setValues(listOf(Entry("key1", "value1"))) }
+        gatedDao.setStarted.await() // write now holds the write queue
+
+        val clearJob = async { gatedStorage.clear() }
+        runCurrent() // clear enqueues behind the in-flight write
+
+        gatedDao.resumeSet.complete(Unit)
+        writeJob.await()
+        clearJob.await()
+
+        // write landed first, then clear wiped it - keys must not come back
+        assertEquals(0, gatedStorage.getKeys().size)
+    }
+
+    @Test
+    fun `persists writes enqueued after clear completed`() = runTest {
+        storage.clear()
+        storage.setValues(listOf(Entry("key1", "value1")))
+        assertEquals(listOf("key1"), storage.getKeys())
+    }
+}
+
+/** Simulates a batch write that fails (ex. disk full) after [persistEntries] entries landed. */
+private class PartiallyFailingDao(
+    private val delegate: StorageDao,
+    private val persistEntries: Int,
+) : StorageDao by delegate {
+    override suspend fun setValuesAndGet(entries: List<StorageEntry>): List<StorageEntry> {
+        if (entries.size > persistEntries) {
+            delegate.setValues(entries.take(persistEntries))
+            throw IllegalStateException("simulated write failure (ex. disk full)")
+        }
+        return delegate.setValuesAndGet(entries)
+    }
+}
+
+/** Lets a test pause a [clear] while it holds the write queue. */
+private class GatedClearDao(private val delegate: StorageDao) : StorageDao by delegate {
+    val clearStarted = CompletableDeferred<Unit>()
+    val resumeClear = CompletableDeferred<Unit>()
+
+    override suspend fun clear() {
+        clearStarted.complete(Unit)
+        resumeClear.await()
+        delegate.clear()
+    }
+}
+
+/** Lets a test pause a batch write while it holds the write queue. */
+private class GatedSetDao(private val delegate: StorageDao) : StorageDao by delegate {
+    val setStarted = CompletableDeferred<Unit>()
+    val resumeSet = CompletableDeferred<Unit>()
+
+    override suspend fun setValuesAndGet(entries: List<StorageEntry>): List<StorageEntry> {
+        setStarted.complete(Unit)
+        resumeSet.await()
+        return delegate.setValuesAndGet(entries)
     }
 }
