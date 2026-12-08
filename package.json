@@ -14,6 +14,7 @@
     "test:lint": "turbo run test:lint",
     "test:ts": "turbo run test:ts",
     "test:format": "prettier --check --log-level warn $(git ls-files '*.ts' '*.tsx' '*.json' '*.yml' 'README.md' 'docs/*.md' ':!docs/index.md' ':!docs/contributing.md' ':!docs/changelog.md' ':!docs/integrations/expo.md')",
+    "verify:draft-prefix-migration": "node scripts/draft-prefix-migration/verify.mjs",
     "release:version": "./.github/scripts/setup-ci-git-user.sh && changeset version",
     "release:publish": "./.github/scripts/setup-ci-git-user.sh && changeset publish",
     "docs:dev": "mkdocs serve",
